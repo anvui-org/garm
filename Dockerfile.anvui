@@ -4,8 +4,9 @@ FROM docker.io/library/golang:1.27-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a0
 RUN apk add --no-cache gcc musl-dev git
 ARG GARM_VERSION
 ARG PROVIDER_REPO=https://github.com/anvui-org/garm-provider-proxmox
-ARG PROVIDER_COMMIT=139c52a2996dcde369479e291811aec2ddbe0950
-ARG PROVIDER_VERSION=2026.12.4
+# One commit after 2026.12.4: each VMID gets a fixed MAC address.
+ARG PROVIDER_COMMIT=75bfcfabbbac8b0fed0ed344a7b70ba3c5f4249c
+ARG PROVIDER_VERSION=2026.12.4-1-g75bfcfa
 ENV GOTOOLCHAIN=local
 
 COPY . /build/garm
