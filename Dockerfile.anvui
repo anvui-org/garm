@@ -4,7 +4,9 @@ FROM docker.io/library/golang:1.27-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a0
 RUN apk add --no-cache gcc musl-dev git
 ARG GARM_VERSION
 ARG PROVIDER_REPO=https://github.com/anvui-org/garm-provider-proxmox
-# One commit after 2026.12.4: each VMID gets a fixed MAC address.
+# One commit after 2026.12.4: each VMID gets a fixed MAC address (02:xx:xx + VMID).
+# Our network rules drop every runner whose MAC address does not match its VMID.
+# Tag 2026.12.4 does not have this, so check it first when moving to another version.
 ARG PROVIDER_COMMIT=75bfcfabbbac8b0fed0ed344a7b70ba3c5f4249c
 ARG PROVIDER_VERSION=2026.12.4-1-g75bfcfa
 ENV GOTOOLCHAIN=local
@@ -25,6 +27,8 @@ RUN set -eu; \
     git fetch -q --depth 1 "$PROVIDER_REPO" "$PROVIDER_COMMIT"; \
     git checkout -q FETCH_HEAD; \
     test "$(git rev-parse HEAD)" = "$PROVIDER_COMMIT"; \
+    CGO_ENABLED=0 go test -mod readonly -v -run '^(TestStableMAC|TestRunnerKeepsVMIDMAC)$' ./internal/provider | tee /tmp/mac.txt; \
+    test "$(grep -c '^--- PASS: ' /tmp/mac.txt)" = 2; \
     CGO_ENABLED=0 go build -mod readonly -trimpath -o /out/garm-provider-proxmox \
       -ldflags "-s -w -X github.com/Impre-visible/garm-provider-proxmox/internal/version.Version=${PROVIDER_VERSION}" .
 
