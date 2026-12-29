@@ -1,0 +1,52 @@
+name: Build the anvui image
+on:
+  push:
+    branches: ["anvui/**"]
+permissions: {}
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  image:
+    # Public repository: never run on self-hosted runners.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/garm
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - id: ver
+        run: |
+          base="${GITHUB_REF_NAME#anvui/}"
+          echo "garm=${base}-anvui.${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          file: Dockerfile.anvui
+          platforms: linux/amd64
+          push: true
+          tags: ${{ env.IMAGE }}:${{ steps.ver.outputs.garm }}
+          build-args: GARM_VERSION=${{ steps.ver.outputs.garm }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+      - name: Check the binaries
+        env:
+          REF: ${{ env.IMAGE }}@${{ steps.build.outputs.digest }}
+        run: |
+          docker run --rm --entrypoint /bin/garm "$REF" --version || docker run --rm --entrypoint /bin/garm-cli "$REF" version
+          docker run --rm --entrypoint /opt/garm/providers.d/garm-provider-proxmox "$REF" --version || true
+          docker run --rm --entrypoint /bin/id "$REF"
+          echo "$REF" >> "$GITHUB_STEP_SUMMARY"
